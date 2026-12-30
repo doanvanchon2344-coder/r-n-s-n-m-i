@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Rắn săn mồi</title>
+<style>
+  *{box-sizing:border-box} body{margin:0;background:#102b22;color:#f4fff7;font-family:system-ui,Arial,sans-serif;display:flex;justify-content:center;min-height:100vh}
+  .app{width:min(100%,560px);padding:16px;display:flex;flex-direction:column;gap:12px}
+  h1{margin:4px 0;text-align:center;font-size:28px}
+  .top{display:flex;justify-content:space-between;align-items:center;background:#174735;padding:10px 14px;border-radius:14px;font-weight:700}
+  canvas{width:100%;aspect-ratio:1;background:#78c95b;border:5px solid #245b39;border-radius:14px;display:block;touch-action:none}
+  .actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+  button{border:0;border-radius:12px;padding:12px 18px;background:#f2c94c;color:#24351e;font-size:16px;font-weight:800;cursor:pointer}
+  button.secondary{background:#d9eee0}
+  .pad{display:grid;grid-template-columns:repeat(3,64px);grid-template-rows:repeat(2,56px);gap:7px;justify-content:center}
+  .pad button{padding:0;font-size:24px;background:#e5f4e9}
+  .pad .empty{visibility:hidden}
+  .hint{text-align:center;font-size:13px;color:#c5e5d0}
+  .overlay{position:fixed;inset:0;background:#07150fd9;display:flex;align-items:center;justify-content:center;padding:20px}
+  .panel{background:#174735;border:2px solid #8ed36c;border-radius:18px;padding:24px;text-align:center;width:min(100%,340px);box-shadow:0 12px 40px #0008}
+  .panel h2{margin:0 0 8px;font-size:28px}.panel p{margin:8px 0 18px}
+  .hidden{display:none}
+</style>
+</head>
+<body>
+<main class="app">
+  <h1>🐍 RẮN SĂN MỒI</h1>
+  <div class="top"><span>Điểm: <b id="score">0</b></span><span>Kỷ lục: <b id="best">0</b></span></div>
+  <canvas id="board" width="480" height="480" aria-label="Bàn chơi rắn săn mồi"></canvas>
+  <div class="actions">
+    <button id="start">▶ BẮT ĐẦU</button>
+    <button class="secondary" id="pause">Ⅱ Tạm dừng</button>
+    <button class="secondary" id="menu">☰ Menu</button>
+  </div>
+  <div class="pad" aria-label="Điều khiển">
+    <span class="empty"></span><button data-dir="up">▲</button><span class="empty"></span>
+    <button data-dir="left">◀</button><button data-dir="down">▼</button><button data-dir="right">▶</button>
+  </div>
+  <div class="hint">Dùng phím mũi tên hoặc các nút điều khiển. Không thể quay đầu 180°.</div>
+</main>
+<div class="overlay" id="overlay">
+  <div class="panel">
+    <h2 id="panelTitle">Rắn săn mồi</h2>
+    <p id="panelText">Ăn táo để lớn lên. Tránh tường và chướng ngại vật!</p>
+    <div class="actions"><button id="play">▶ Chơi ngay</button></div>
+  </div>
+</div>
+<script>
+(() => {
+ const canvas=document.getElementById('board'),ctx=canvas.getContext('2d');
+ const N=24,S=canvas.width/N;
+ const scoreEl=document.getElementById('score'),bestEl=document.getElementById('best');
+ const overlay=document.getElementById('overlay'),panelTitle=document.getElementById('panelTitle'),panelText=document.getElementById('panelText');
+ let snake,dir,nextDir,apples,blocks,score,best=Number(localStorage.getItem('snakeBest')||0),running=false,dead=false,timer=null;
+ bestEl.textContent=best;
+ const key=(x,y)=>x+','+y;
+ function randCell(){
+   let p;
+   do{p={x:Math.floor(Math.random()*N),y:Math.floor(Math.random()*N)}}
+   while(snake.some(v=>v.x===p.x&&v.y===p.y)||blocks.some(v=>v.x===p.x&&v.y===p.y)||apples.some(v=>v.x===p.x&&v.y===p.y));
+   return p;
+ }
+ function reset(){
+   snake=[{x:11,y:12},{x:10,y:12},{x:9,y:12}];dir={x:1,y:0};nextDir={...dir};
+   score=0;scoreEl.textContent=score;dead=false;blocks=[];
+   // Ít chướng ngại vật, đặt cách xa điểm xuất phát.
+   const candidates=[[4,4],[18,5],[5,19],[19,18],[12,3],[3,13]];
+   for(const [x,y] of candidates) blocks.push({x,y});
+   apples=[];for(let i=0;i<8;i++)apples.push(randCell());
+   draw();
+ }
+ function addApple(){apples.push(randCell())}
+ function draw(){
+   ctx.fillStyle='#78c95b';ctx.fillRect(0,0,480,480);
+   ctx.strokeStyle='rgba(30,95,48,.12)';ctx.lineWidth=1;
+   for(let i=0;i<=N;i++){ctx.beginPath();ctx.moveTo(i*S,0);ctx.lineTo(i*S,480);ctx.stroke();ctx.beginPath();ctx.moveTo(0,i*S);ctx.lineTo(480,i*S);ctx.stroke()}
+   for(const b of blocks){ctx.fillStyle='#795548';ctx.fillRect(b.x*S+3,b.y*S+3,S-6,S-6);ctx.fillStyle='#9b725d';ctx.fillRect(b.x*S+6,b.y*S+6,S-12,5)}
+   for(const a of apples){ctx.fillStyle='#e53935';ctx.beginPath();ctx.arc((a.x+.5)*S,(a.y+.55)*S,S*.34,0,Math.PI*2);ctx.fill();ctx.fillStyle='#2e7d32';ctx.fillRect((a.x+.53)*S,(a.y+.12)*S,4,8)}
+   snake.forEach((p,i)=>{ctx.fillStyle=i===0?'#126b35':'#1b8e45';ctx.fillRect(p.x*S+2,p.y*S+2,S-4,S-4);if(i===0){ctx.fillStyle='white';ctx.beginPath();ctx.arc(p.x*S+S*.68,p.y*S+S*.32,2.5,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.arc(p.x*S+S*.68,p.y*S+S*.68,2.5,0,Math.PI*2);ctx.fill()}});
+ }
+ function tick(){
+   if(!running)return;
+   dir=nextDir;
+   const head={x:snake[0].x+dir.x,y:snake[0].y+dir.y};
+   const ate=apples.some(a=>a.x===head.x&&a.y===head.y);
+   const body=ate?snake:snake.slice(0,-1);
+   if(head.x<0||head.y<0||head.x>=N||head.y>=N||blocks.some(b=>b.x===head.x&&b.y===head.y)||body.some(p=>p.x===head.x&&p.y===head.y)){gameOver();return}
+   snake.unshift(head);
+   if(ate){apples=apples.filter(a=>!(a.x===head.x&&a.y===head.y));score++;scoreEl.textContent=score;if(score>best){best=score;bestEl.textContent=best;localStorage.setItem('snakeBest',best)}addApple()}
+   else snake.pop();
+   draw();
+ }
+ function start(){if(dead)reset();overlay.classList.add('hidden');running=true;clearInterval(timer);timer=setInterval(tick,125);draw()}
+ function pause(){if(!running)return;running=false;clearInterval(timer);panelTitle.textContent='Đã tạm dừng';panelText.textContent='Nhấn tiếp tục để chơi tiếp.';document.getElementById('play').textContent='▶ Tiếp tục';overlay.classList.remove('hidden')}
+ function gameOver(){running=false;dead=true;clearInterval(timer);panelTitle.textContent='Bạn đã chết!';panelText.textContent='Điểm của bạn: '+score+' · Kỷ lục: '+best;document.getElementById('play').textContent='↻ Chơi lại';overlay.classList.remove('hidden')}
+ function change(d){if(!running)return;const v={up:{x:0,y:-1},down:{x:0,y:1},left:{x:-1,y:0},right:{x:1,y:0}}[d];if(v.x!==-dir.x||v.y!==-dir.y)nextDir=v}
+ document.querySelectorAll('[data-dir]').forEach(b=>b.addEventListener('click',()=>change(b.dataset.dir)));
+ document.addEventListener('keydown',e=>{const m={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',w:'up',s:'down',a:'left',d:'right'};if(m[e.key]){e.preventDefault();change(m[e.key])}if(e.key===' '){e.preventDefault();running?pause():start()}});
+ document.getElementById('start').onclick=start;document.getElementById('play').onclick=start;document.getElementById('pause').onclick=pause;
+ document.getElementById('menu').onclick=()=>{running=false;clearInterval(timer);panelTitle.textContent='Menu';panelText.textContent='Bạn có thể chơi lại hoặc đóng trang. Kỷ lục được lưu trên thiết bị này.';document.getElementById('play').textContent='▶ Chơi tiếp';overlay.classList.remove('hidden')};
+ reset();
+})();
+</script>
+</body>
+</html>
